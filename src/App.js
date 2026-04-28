@@ -59,8 +59,8 @@ async function sendToSheet(form) {
     writeDate:     fmtDate(form.writeDateObj),
     visitCompany:  form.visitCompany,
     content:       form.content,
-    photoCount:    form.photos.filter(Boolean).length,
-    receiptCount:  form.receipts.filter(Boolean).length,
+    photos:   form.photos.map(p => p ? p.url : null),
+    receipts: form.receipts.map(p => p ? p.url : null),
     ...Object.fromEntries(COST_ITEMS.map(k=>[k, form.costs[k]||0])),
     totalCost: total,
   };
