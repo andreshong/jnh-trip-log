@@ -45,7 +45,9 @@ const blankForm = () => ({
 
 async function sendToSheet(form) {
   const total = COST_ITEMS.reduce((s,k)=>s+(parseInt(form.costs[k])||0),0);
-  const payload = {
+
+  // 1단계: 텍스트 데이터 GET 전송
+  const textPayload = {
     projectName:   form.projectName,
     productName:   form.productName,
     workType:      form.workType,
@@ -59,14 +61,34 @@ async function sendToSheet(form) {
     writeDate:     fmtDate(form.writeDateObj),
     visitCompany:  form.visitCompany,
     content:       form.content,
-    photos:   form.photos.map(p => p ? p.url : null),
-    receipts: form.receipts.map(p => p ? p.url : null),
     ...Object.fromEntries(COST_ITEMS.map(k=>[k, form.costs[k]||0])),
     totalCost: total,
   };
-  const url = `${SCRIPT_URL}?data=${encodeURIComponent(JSON.stringify(payload))}`;
+
+  const getUrl = `${SCRIPT_URL}?data=${encodeURIComponent(JSON.stringify(textPayload))}`;
   const img = new Image();
-  img.src = url;
+  img.src = getUrl;
+
+  // 2단계: 사진 데이터 POST 전송 (사진이 있을 때만)
+  const hasPhotos = form.photos.some(Boolean) || form.receipts.some(Boolean);
+  if (hasPhotos) {
+    // 행 번호를 알기 위해 잠시 대기
+    await new Promise(r => setTimeout(r, 3000));
+
+    const photoPayload = {
+      employeeName: form.employeeName,
+      photos:   form.photos.map(p => p ? p.url : null),
+      receipts: form.receipts.map(p => p ? p.url : null),
+      row: -1, // Apps Script에서 마지막 행 자동 감지
+    };
+
+    await fetch(SCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(photoPayload),
+    });
+  }
 }
 
 export default function App() {
@@ -171,7 +193,7 @@ export default function App() {
         {view==="form" && (
           <div style={S.card}>
             <SectionTitle icon="📋" title="JNH 해외출장일지"/>
-            {saveStatus==="saving" && <Banner type="info">⏳ Google Sheets에 저장 중...</Banner>}
+            {saveStatus==="saving" && <Banner type="info">⏳ Google Sheets에 저장 중... (사진 포함 시 20초 소요)</Banner>}
             {saveStatus==="success"&& <Banner type="ok">✅ 저장 완료! Google Sheets에 기록되었습니다.</Banner>}
             {saveStatus==="error"  && <Banner type="err">❌ 저장 실패. 네트워크를 확인해 주세요.</Banner>}
 
@@ -322,7 +344,7 @@ export default function App() {
             <button
               style={{...S.submitBtn,...(saveStatus==="saving"?{opacity:0.5,cursor:"not-allowed"}:{})}}
               onClick={handleSubmit} disabled={saveStatus==="saving"}>
-              {saveStatus==="saving"?"⏳ 저장 중...":"💾 저장 및 Google Sheets 전송"}
+              {saveStatus==="saving"?"⏳ 저장 중... (사진 포함 시 20초 소요)":"💾 저장 및 Google Sheets 전송"}
             </button>
           </div>
         )}
