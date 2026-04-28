@@ -64,10 +64,12 @@ async function sendToSheet(form) {
     ...Object.fromEntries(COST_ITEMS.map(k=>[k, form.costs[k]||0])),
     totalCost: total,
   };
-  await fetch(SCRIPT_URL,{
-    method:"POST", mode:"no-cors",
-    headers:{"Content-Type":"application/json"},
-    body: JSON.stringify(payload),
+  const formData = new FormData();
+  formData.append("data", JSON.stringify(payload));
+  await fetch(SCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    body: formData,
   });
 }
 
@@ -142,7 +144,6 @@ export default function App() {
   return (
     <div style={S.root}>
       <style>{DATEPICKER_CSS}</style>
-
       <header style={S.header}>
         <div style={S.headerInner}>
           <div style={S.brand}>
@@ -599,8 +600,7 @@ const DATEPICKER_CSS = `
   .react-datepicker__current-month,
   .react-datepicker__day-name,
   .react-datepicker-time__header {
-    color:#7dd3fc !important;
-    font-weight:700 !important;
+    color:#7dd3fc !important; font-weight:700 !important;
   }
   .react-datepicker__day { color:#cbd5e1 !important; border-radius:6px !important; }
   .react-datepicker__day:hover { background:rgba(14,165,233,0.25) !important; color:#fff !important; }
