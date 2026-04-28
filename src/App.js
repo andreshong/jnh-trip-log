@@ -64,9 +64,10 @@ async function sendToSheet(form) {
     ...Object.fromEntries(COST_ITEMS.map(k=>[k, form.costs[k]||0])),
     totalCost: total,
   };
-  const formData = new FormData();
-  formData.append("data", JSON.stringify(payload));
-  await fetch(SCRIPT_URL, {
+  const url = `${SCRIPT_URL}?data=${encodeURIComponent(JSON.stringify(payload))}`;
+  const img = new Image();
+  img.src = url;
+}
     method: "POST",
     mode: "no-cors",
     body: formData,
