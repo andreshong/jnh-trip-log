@@ -8,6 +8,9 @@ registerLocale("ko", ko);
 const SCRIPT_URL =
   "https://script.google.com/macros/s/AKfycbxJUKjLg7GwRlNjgxjD8fYORxHpja8iUjLMtnFpL7Z5WPYRVx-eJNkwjCtSaM4NtnrU/exec";
 
+const CLOUDINARY_CLOUD = "dnpjtsy7c";
+const CLOUDINARY_PRESET = "jnh-trip-log";
+
 const WORK_TYPES  = ["시운전","AS","영업","기타"];
 const DEPARTMENTS = [
   "영업1팀","영업2팀","구매팀","생산관리팀","가공팀",
@@ -43,11 +46,32 @@ const blankForm = () => ({
   receipts: Array(6).fill(null),
 });
 
+// Cloudinary 업로드
+async function uploadToCloudinary(base64) {
+  if (!base64) return "";
+  try {
+    const formData = new FormData();
+    formData.append("file", base64);
+    formData.append("upload_preset", CLOUDINARY_PRESET);
+    const res = await fetch(
+      `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD}/image/upload`,
+      { method: "POST", body: formData }
+    );
+    const data = await res.json();
+    return data.secure_url || "";
+  } catch {
+    return "";
+  }
+}
+
 async function sendToSheet(form) {
   const total = COST_ITEMS.reduce((s,k)=>s+(parseInt(form.costs[k])||0),0);
 
-  // 1단계: 텍스트 데이터 GET 전송
-  const textPayload = {
+  // 사진 Cloudinary 업로드
+  const photoUrls   = await Promise.all(form.photos.map(p   => uploadToCloudinary(p?.url||null)));
+  const receiptUrls = await Promise.all(form.receipts.map(p => uploadToCloudinary(p?.url||null)));
+
+  const payload = {
     projectName:   form.projectName,
     productName:   form.productName,
     workType:      form.workType,
@@ -61,34 +85,15 @@ async function sendToSheet(form) {
     writeDate:     fmtDate(form.writeDateObj),
     visitCompany:  form.visitCompany,
     content:       form.content,
+    photos:   photoUrls,
+    receipts: receiptUrls,
     ...Object.fromEntries(COST_ITEMS.map(k=>[k, form.costs[k]||0])),
     totalCost: total,
   };
 
-  const getUrl = `${SCRIPT_URL}?data=${encodeURIComponent(JSON.stringify(textPayload))}`;
+  const url = `${SCRIPT_URL}?data=${encodeURIComponent(JSON.stringify(payload))}`;
   const img = new Image();
-  img.src = getUrl;
-
-  // 2단계: 사진 데이터 POST 전송 (사진이 있을 때만)
-  const hasPhotos = form.photos.some(Boolean) || form.receipts.some(Boolean);
-  if (hasPhotos) {
-    // 행 번호를 알기 위해 잠시 대기
-    await new Promise(r => setTimeout(r, 3000));
-
-    const photoPayload = {
-      employeeName: form.employeeName,
-      photos:   form.photos.map(p => p ? p.url : null),
-      receipts: form.receipts.map(p => p ? p.url : null),
-      row: -1, // Apps Script에서 마지막 행 자동 감지
-    };
-
-    await fetch(SCRIPT_URL, {
-      method: "POST",
-      mode: "no-cors",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(photoPayload),
-    });
-  }
+  img.src = url;
 }
 
 export default function App() {
@@ -184,8 +189,8 @@ export default function App() {
         <div style={S.sheetsBanner}>
           <span>📊</span>
           <div>
-            <div style={{fontSize:13,fontWeight:600,color:"#86efac"}}>Google Sheets 연동 활성화</div>
-            <div style={{fontSize:11,color:"#4ade80",opacity:0.8,marginTop:2}}>저장 시 스프레드시트에 자동 기록됩니다</div>
+            <div style={{fontSize:13,fontWeight:600,color:"#86efac"}}>Google Sheets + Cloudinary 연동 활성화</div>
+            <div style={{fontSize:11,color:"#4ade80",opacity:0.8,marginTop:2}}>사진은 Cloudinary에, 데이터는 Sheets에 자동 기록됩니다</div>
           </div>
           <span style={S.dot}/>
         </div>
@@ -193,8 +198,8 @@ export default function App() {
         {view==="form" && (
           <div style={S.card}>
             <SectionTitle icon="📋" title="JNH 해외출장일지"/>
-            {saveStatus==="saving" && <Banner type="info">⏳ Google Sheets에 저장 중... (사진 포함 시 20초 소요)</Banner>}
-            {saveStatus==="success"&& <Banner type="ok">✅ 저장 완료! Google Sheets에 기록되었습니다.</Banner>}
+            {saveStatus==="saving" && <Banner type="info">⏳ 저장 중... 사진 업로드 포함 시 20~30초 소요됩니다.</Banner>}
+            {saveStatus==="success"&& <Banner type="ok">✅ 저장 완료! Sheets 및 Cloudinary에 기록되었습니다.</Banner>}
             {saveStatus==="error"  && <Banner type="err">❌ 저장 실패. 네트워크를 확인해 주세요.</Banner>}
 
             <div style={S.grid2}>
@@ -344,7 +349,7 @@ export default function App() {
             <button
               style={{...S.submitBtn,...(saveStatus==="saving"?{opacity:0.5,cursor:"not-allowed"}:{})}}
               onClick={handleSubmit} disabled={saveStatus==="saving"}>
-              {saveStatus==="saving"?"⏳ 저장 중... (사진 포함 시 20초 소요)":"💾 저장 및 Google Sheets 전송"}
+              {saveStatus==="saving"?"⏳ 저장 중...":"💾 저장 및 Google Sheets 전송"}
             </button>
           </div>
         )}
