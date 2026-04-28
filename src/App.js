@@ -68,11 +68,6 @@ async function sendToSheet(form) {
   const img = new Image();
   img.src = url;
 }
-    method: "POST",
-    mode: "no-cors",
-    body: formData,
-  });
-}
 
 export default function App() {
   const [form,       setForm]       = useState(blankForm());
